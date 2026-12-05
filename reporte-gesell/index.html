@@ -131,7 +131,7 @@ textarea.in{padding:12px 14px;min-height:150px;resize:vertical;line-height:1.5}
       <div class="demo" id="u-demo">Esta hoja es un ejemplo para que vea cómo queda. <button type="button" class="btn sm" id="u-demo-x">Borrar ejemplo y empezar</button></div>
       <label class="f">Nombre del alumno
         <input class="in" id="u-nombre" autocomplete="off" spellcheck="false" placeholder="Nombre y apellidos"></label>
-      <div class="sub"><h3>Nivel de avance</h3><small>Escriba un número del 0 al 100</small></div>
+      <div class="sub"><h3>Nivel de avance</h3><small>Escriba un número del 0 al 100<span id="u-avg"></span></small></div>
       <div class="campos" id="u-campos"></div>
       <label class="f">Observaciones <small>Sugerencias para que los papás apoyen en casa</small>
         <textarea class="in" id="u-obs" spellcheck="true" lang="es" placeholder="Por ejemplo: leerle un cuento cada noche y pedirle que lo platique; contar juntos objetos de la casa…"></textarea>
@@ -255,6 +255,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const num=s=>{s=String(s??'').replace('%','').replace(',','.').trim();if(!s)return null;const x=Number(s);return Number.isFinite(x)?x:NaN};
 const bad=s=>{const x=num(s);return x!==null&&!(x>=0&&x<=100)};
 const pct=s=>{const x=num(s);return x===null||isNaN(x)?null:Math.max(0,Math.min(100,x))};
+const promedio=a=>{const xs=a.v.filter(v=>!bad(v)).map(pct).filter(p=>p!==null);return xs.length?xs.reduce((t,p)=>t+p,0)/xs.length:null};
 const isEmpty=a=>!a.nombre.trim()&&!a.obs.trim()&&a.v.every(v=>!String(v).trim());
 const fname=t=>t.replace(/[^\p{L}\p{N} ._-]/gu,'').replace(/\s+/g,' ').trim()+'.pdf';
 
@@ -282,14 +283,19 @@ function draw(cv,a,g,sc){
   field(x,'Período:',g.periodo,M,192,260);field(x,'Nombre del alumno:',a.nombre,M,217,W-2*M);field(x,'Grado:',g.grado,M,242,260);
   /* gráfica */
   x.textAlign='center';x.fillStyle=INK;x.font=FT(700,14);x.fillText('Nivel de avance',W/2,276);
-  const L=M+34,R=W-M,TOP=296,B=524,CH=B-TOP,slot=(R-L)/7,bw=Math.min(42,slot*.6);
+  const L=M+34,R=W-M-50,TOP=296,B=524,CH=B-TOP,slot=(R-L)/7,bw=Math.min(40,slot*.62),vals=[];
   x.font=FB(600,8);x.textAlign='right';
   for(let p=10;p<=100;p+=10){const y=B-CH*p/100;line(x,L,y,R,y,'#e2e6e3',.6);x.fillStyle=MUTE;x.fillText(p+'%',L-5,y+3)}
   CAMPOS.forEach((c,i)=>{const cxs=L+slot*(i+.5),p=pct(a.v[i]);
-    if(p!==null){const h=CH*p/100;x.fillStyle=c.c;x.beginPath();x.roundRect?x.roundRect(cxs-bw/2,B-h,bw,h,[3,3,0,0]):x.rect(cxs-bw/2,B-h,bw,h);x.fill();
-      x.fillStyle=c.d;x.font=FB(800,11.5);x.textAlign='center';x.fillText((Math.round(p*10)/10)+'%',cxs,B-h-6)}
-    x.fillStyle=INK;x.font=FB(700,8.6);x.textAlign='center';wrap(x,c.n,slot-6).forEach((ln,j)=>x.fillText(ln,cxs,B+15+j*10.6));
+    if(p!==null){const h=CH*p/100;x.fillStyle=c.c;x.beginPath();x.roundRect?x.roundRect(cxs-bw/2,B-h,bw,h,[3,3,0,0]):x.rect(cxs-bw/2,B-h,bw,h);x.fill();vals.push([p,cxs,B-h-6,c.d])}
+    x.fillStyle=INK;x.font=FB(700,8.6);x.textAlign='center';wrap(x,c.n,slot-4).forEach((ln,j)=>x.fillText(ln,cxs,B+15+j*10.6));
     x.fillStyle=c.c;x.fillRect(cxs-bw/2,B+1,bw,2)});
+  /* promedio de los rubros capturados: línea punteada */
+  const avg=promedio(a);
+  if(avg!==null){const y=B-CH*avg/100;x.save();x.setLineDash([6,4]);line(x,L,y,R+6,y,INK,1.3);x.restore();
+    x.textAlign='left';x.fillStyle=MUTE;x.font=FB(700,8.2);x.fillText('Promedio',R+9,y-2);
+    x.fillStyle=INK;x.font=FB(800,12);x.fillText((Math.round(avg*10)/10)+'%',R+9,y+11)}
+  vals.forEach(([p,cx0,y,col])=>{const t=(Math.round(p*10)/10)+'%';x.font=FB(800,11.5);x.textAlign='center';x.lineJoin='round';x.strokeStyle='#fff';x.lineWidth=3.5;x.strokeText(t,cx0,y);x.fillStyle=col;x.fillText(t,cx0,y)});
   line(x,L,TOP-8,L,B,INK,1.1);line(x,L,B,R,B,INK,1.1);
   /* observaciones */
   const oy=574,oh=134,ow=W-2*M;x.strokeStyle=INK;x.lineWidth=1;x.beginPath();x.roundRect?x.roundRect(M,oy,ow,oh,6):x.rect(M,oy,ow,oh);x.stroke();
@@ -318,6 +324,7 @@ $('#u-campos').innerHTML=CAMPOS.map((c,i)=>`<div class="campo"><span class="sw" 
 function updUno(){
   CAMPOS.forEach((c,i)=>{const v=S.uno.v[i],b=bad(v),p=pct(v);$('#u-v'+i).classList.toggle('bad',b);$('#u-e'+i).textContent=b?'Escriba un número del 0 al 100.':'';$('#u-m'+i).style.width=(b||p===null?0:p)+'%'});
   const n=S.uno.obs.length,c=$('#u-cnt');c.textContent=n>650?`${n} caracteres: el texto se hará más pequeño para que quepa en el recuadro.`:n?`${n} caracteres`:'';c.classList.toggle('warn',n>650);
+  const av=promedio(S.uno);$('#u-avg').textContent=av===null?'':` · Promedio: ${Math.round(av*10)/10}%`;
   $('#u-demo').hidden=!S.uno.demo;drawLive();
 }
 function syncUno(){$('#u-nombre').value=S.uno.nombre;$('#u-obs').value=S.uno.obs;CAMPOS.forEach((_,i)=>$('#u-v'+i).value=S.uno.v[i]);updUno()}
